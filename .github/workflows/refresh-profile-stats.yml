@@ -1,0 +1,99 @@
+name: Refresh profile statistics
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '15 3 * * 1'
+  push:
+    paths:
+      - '.github/workflows/refresh-profile-stats.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: profile-statistics
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Render public statistics
+        run: |
+          python3 - <<'PY'
+          import collections
+          import html
+          import json
+          import os
+          import pathlib
+          import urllib.parse
+          import urllib.request
+          
+          owner = os.environ['GITHUB_REPOSITORY_OWNER']
+          repos = []
+          page = 1
+          while True:
+              url = 'https://api.github.com/users/' + urllib.parse.quote(owner, safe='') + '/repos?type=owner&per_page=100&page=' + str(page)
+              request = urllib.request.Request(url, headers={'Accept': 'application/vnd.github+json', 'User-Agent': 'public-profile-stats'})
+              with urllib.request.urlopen(request, timeout=30) as response:
+                  batch = json.load(response)
+              if not isinstance(batch, list):
+                  raise ValueError('Expected a public repository list')
+              repos.extend(r for r in batch if r.get('private') is False and r.get('owner', {}).get('login', '').lower() == owner.lower())
+              if len(batch) < 100:
+                  break
+              page += 1
+          
+          originals = [r for r in repos if not r.get('fork') and r['name'].lower() != owner.lower()]
+          forks = sum(bool(r.get('fork')) for r in repos)
+          counts = collections.Counter(r['language'] for r in originals if r.get('language'))
+          ranked = sorted(counts.items(), key=lambda item: (-item[1], item[0].lower()))
+          if len(ranked) > 5:
+              ranked = ranked[:4] + [('Other', sum(n for _, n in ranked[4:]))]
+          colors = {'Python':'#3776ab', 'JavaScript':'#f1e05a', 'TypeScript':'#3178c6', 'HTML':'#e34c26', 'CSS':'#563d7c', 'Java':'#b07219', 'C':'#a8b9cc', 'C++':'#f34b7d', 'Rust':'#dea584', 'Go':'#00add8', 'Jupyter Notebook':'#da5b0b', 'Other':'#8b8985'}
+          fallback = ['#9b85e9', '#65c2a2', '#dd78a2', '#8ba9e9', '#b9b9b9']
+          
+          def text(x, y, value, size=16, color='#f2dfbf', weight=400, anchor='start'):
+              return f'<text x="{x}" y="{y}" fill="{color}" font-size="{size}" font-weight="{weight}" text-anchor="{anchor}">{html.escape(str(value))}</text>'
+          
+          def card(title, desc, elements):
+              return '<svg xmlns="http://www.w3.org/2000/svg" width="460" height="270" viewBox="0 0 460 270" role="img">' + f'<title>{html.escape(title)}</title><desc>{html.escape(desc)}</desc>' + '<rect x="1" y="1" width="458" height="268" rx="14" fill="#191715" stroke="#39302a" stroke-width="2"/><g font-family="Arial, Helvetica, sans-serif">' + text(24, 37, title, 21, '#ed914f', 700) + ''.join(elements) + '</g></svg>' + chr(10)
+          
+          overview = [text(24, 70, 'PUBLIC REPOSITORIES', 12, '#b7aa98', 700), text(24, 123, len(repos), 50, '#f2dfbf', 700), '<path d="M24 141H436" stroke="#39302a"/>', text(24, 170, 'Original projects'), text(435, 170, len(originals), 18, '#f2dfbf', 700, 'end'), text(24, 201, 'Forked repositories'), text(435, 201, forks, 18, '#f2dfbf', 700, 'end'), text(24, 239, 'Public repository metadata · Profile repo included in total', 12, '#b7aa98')]
+          pathlib.Path('github-overview.svg').write_text(card('GitHub Overview', f'{len(repos)} public repositories, {len(originals)} original projects, {forks} forks.', overview), encoding='utf-8')
+          
+          parts = [text(24, 67, 'Original public projects by primary language', 13, '#b7aa98'), '<defs><clipPath id="bar"><rect x="24" y="79" width="412" height="12" rx="6"/></clipPath></defs>']
+          total = sum(counts.values())
+          if total:
+              x = 24.0
+              parts.append('<g clip-path="url(#bar)">')
+              for i, (lang, n) in enumerate(ranked):
+                  width = 412 * n / total
+                  color = colors.get(lang, fallback[i % len(fallback)])
+                  parts.append(f'<rect x="{x:.4f}" y="79" width="{width + 0.02:.4f}" height="12" fill="{color}"/>')
+                  x += width
+              parts.append('</g>')
+              for i, (lang, n) in enumerate(ranked):
+                  y = 119 + i * 26
+                  color = colors.get(lang, fallback[i % len(fallback)])
+                  label = lang if len(lang) <= 34 else lang[:31] + '...'
+                  parts.extend([f'<circle cx="30" cy="{y-5}" r="5" fill="{color}"/>', text(43, y, label, 15), text(435, y, n, 15, '#f2dfbf', 700, 'end')])
+          else:
+              parts.append(text(24, 125, 'No public project languages detected.', 15, '#b7aa98'))
+          parts.append(text(24, 250, f'{total} projects with detected languages · Forks excluded', 12, '#b7aa98'))
+          pathlib.Path('primary-languages.svg').write_text(card('Primary Languages', ', '.join(f'{lang}: {n}' for lang, n in ranked) or 'No languages detected.', parts), encoding='utf-8')
+          PY
+      - name: Publish changed cards only
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add github-overview.svg primary-languages.svg
+          if git diff --cached --quiet; then
+            echo 'Statistics are unchanged.'
+          else
+            git commit -m 'Refresh public profile statistics'
+            git push
+          fi
