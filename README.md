@@ -46,15 +46,9 @@ Adaptive cache replacement research. Phase 1 focuses on preparing and examining 
 
 ## 05 / Development Activity
 
-[View my live GitHub contribution activity](https://github.com/kavinvkarthik28-cloud#contribution-graph)
+<p align="center"><img src="github-overview.svg" alt="GitHub Overview — public repository counts" width="48%"> <img src="primary-languages.svg" alt="Primary Languages — original public projects by primary language" width="48%"></p>
 
-<p align="center"><img src="https://github-readme-stats.vercel.app/api?username=kavinvkarthik28-cloud&amp;show_icons=true&amp;hide_rank=true&amp;title_color=D46B29&amp;icon_color=D46B29&amp;text_color=F2DFBF&amp;bg_color=141311&amp;hide_border=true" alt="GitHub statistics" width="48%"> <img src="https://github-readme-stats.vercel.app/api/top-langs/?username=kavinvkarthik28-cloud&amp;layout=compact&amp;title_color=D46B29&amp;text_color=F2DFBF&amp;bg_color=141311&amp;hide_border=true" alt="Public repository language statistics" width="48%"></p>
-
-## 06 / Beyond the Code
-
-**Karate Black Belt** · **Silambam practitioner** · **Coach** · **Silambam competition judge**
-
-Martial arts, mentorship, leadership and coordination are an important part of my journey beyond engineering.
+[View my live GitHub contribution activity](https://github.com/kavinvkarthik28-cloud#js-contribution-activity)
 
 ---
 
